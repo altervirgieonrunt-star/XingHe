@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>星禾识菇 AI Agent</title>
+    <link rel="icon" href="/assets/logo.png" />
+    <link rel="stylesheet" href="/styles.css?v=20260618-10" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="#top" aria-label="星禾识菇首页">
+          <img src="/assets/logo.png" alt="星禾标志" />
+          <span>星禾识菇</span>
+        </a>
+        <nav id="siteNav" aria-label="页面导航" hidden>
+          <a href="#agent">AI 识别</a>
+          <a href="#guide">小图鉴</a>
+          <a href="#classroom">课堂</a>
+          <a href="#team">星禾</a>
+          <a href="#admin" id="adminNavLink" hidden>管理</a>
+        </nav>
+        <div class="account-bar" id="accountBar" hidden>
+          <span id="accountName">未登录</span>
+          <button class="text-button" id="logoutButton" type="button">退出</button>
+        </div>
+      </header>
+
+      <section class="auth-gate" id="authGate" aria-labelledby="auth-title">
+        <div class="auth-copy">
+          <p class="eyebrow">Private Classroom Tool</p>
+          <h1 id="auth-title">星禾识菇</h1>
+          <p class="hero-lede">这是面向星禾支教课程的 AI 香菇健康观察网站。账号通过管理员审核后，才能进入识别工作台并调用 AI 接口。</p>
+        </div>
+        <div class="auth-card">
+          <div class="auth-tabs" role="tablist" aria-label="登录或注册">
+            <button class="auth-tab active" id="loginTab" type="button">登录</button>
+            <button class="auth-tab" id="registerTab" type="button">注册</button>
+          </div>
+          <form id="loginForm" class="auth-form">
+            <label>
+              <span>姓名拼音</span>
+              <input name="username" autocomplete="username" required />
+            </label>
+            <label>
+              <span>密码</span>
+              <input name="password" type="password" autocomplete="current-password" required />
+            </label>
+            <button class="analyze-button" type="submit"><span>进入工作台</span></button>
+          </form>
+          <form id="registerForm" class="auth-form" hidden>
+            <label>
+              <span>汉字姓名</span>
+              <input name="displayName" maxlength="24" autocomplete="name" placeholder="例如：张三" required />
+            </label>
+            <label>
+              <span>姓名拼音</span>
+              <input name="username" minlength="3" maxlength="32" autocomplete="username" placeholder="例如：zhangsan" required />
+            </label>
+            <label>
+              <span>密码</span>
+              <input name="password" type="password" minlength="8" autocomplete="new-password" required />
+            </label>
+            <button class="analyze-button" type="submit"><span>提交审核</span></button>
+          </form>
+          <p class="auth-message" id="authMessage">姓名拼音只支持字母、数字、下划线和短横线。</p>
+        </div>
+      </section>
+
+      <main id="top" hidden>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Xinghe Mushroom AI</p>
+            <h1 id="hero-title">星禾识菇 AI Agent</h1>
+            <p class="hero-lede">上传一张香菇或菌棒照片，和 AI 一起观察颜色、斑点、菌丝与形态，把乡村农业变成一堂看得见的科技课。</p>
+            <div class="hero-actions">
+              <a class="primary-link" href="#agent">开始识别</a>
+              <a class="ghost-link" href="#classroom">查看课堂流程</a>
+            </div>
+          </div>
+          <div class="field-scene" aria-hidden="true">
+            <div class="sun"></div>
+            <div class="hill hill-one"></div>
+            <div class="hill hill-two"></div>
+            <div class="mushroom big">
+              <span></span>
+            </div>
+            <div class="mushroom small">
+              <span></span>
+            </div>
+            <div class="signal-card">
+              <b>观察点</b>
+              <span>颜色</span>
+              <span>菌丝</span>
+              <span>斑点</span>
+              <span>形态</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="agent-layout" id="agent" aria-labelledby="agent-title">
+          <div class="panel upload-panel">
+            <p class="eyebrow">AI 识别页</p>
+            <h2 id="agent-title">一张照片，或一个问题，都能开启一堂科普课</h2>
+            <label class="drop-zone" id="dropZone">
+              <input id="imageInput" type="file" accept="image/*,.heic,.heif" />
+              <span class="upload-icon">+</span>
+              <strong>拖入照片，也可以不传图</strong>
+              <small>支持菌棒、菇盖、培养环境照片；相册原图会自动压缩后上传</small>
+            </label>
+            <div class="preview-wrap" id="previewWrap" hidden>
+              <img id="previewImage" alt="待识别图片预览" />
+              <button class="icon-button" id="clearButton" type="button" aria-label="清除图片">×</button>
+            </div>
+            <label class="note-label" for="noteInput">提问或补充观察</label>
+            <textarea id="noteInput" rows="4" maxlength="800" placeholder="可以问：香菇为什么喜欢潮湿环境？也可以写：菌棒局部变绿、菇盖有褐色斑点。"></textarea>
+            <div class="question-suggestions" aria-label="推荐提问">
+              <div class="suggestion-topline">
+                <span>推荐提问</span>
+                <button class="text-button" id="rotateQuestionsButton" type="button">换一换</button>
+              </div>
+              <div class="suggestion-buttons" id="suggestedQuestions">
+                <button type="button" data-question="香菇为什么喜欢潮湿环境？">香菇为什么喜欢潮湿环境？</button>
+                <button type="button" data-question="菌丝到底是什么？">菌丝到底是什么？</button>
+                <button type="button" data-question="AI 是怎么看懂图片的？">AI 是怎么看懂图片的？</button>
+              </div>
+            </div>
+            <div class="model-settings" aria-label="模型设置">
+              <div class="suggestion-topline">
+                <span>模型设置</span>
+                <small id="modelModeHint">无图用文本模型，有图用视觉模型</small>
+              </div>
+              <div class="model-grid">
+                <label>
+                  <span>文字聊天</span>
+                  <select id="textModelSelect">
+                    <option value="moonshot-v1-8k" selected>moonshot-v1-8k · 普通文本</option>
+                    <option value="moonshot-v1-32k">moonshot-v1-32k · 长文本</option>
+                    <option value="moonshot-v1-128k">moonshot-v1-128k · 超长文本</option>
+                    <option value="moonshot-v1-auto">moonshot-v1-auto · 自动</option>
+                    <option value="kimi-k2.6">kimi-k2.6 · 强推理多模态</option>
+                    <option value="kimi-k2.5">kimi-k2.5 · 多模态</option>
+                  </select>
+                </label>
+                <label>
+                  <span>图片识别</span>
+                  <select id="visionModelSelect">
+                    <option value="moonshot-v1-8k-vision-preview" selected>moonshot-v1-8k-vision · 图片识别</option>
+                    <option value="moonshot-v1-32k-vision-preview">moonshot-v1-32k-vision · 长图文</option>
+                    <option value="moonshot-v1-128k-vision-preview">moonshot-v1-128k-vision · 超长图文</option>
+                    <option value="kimi-k2.6">kimi-k2.6 · 强多模态</option>
+                    <option value="kimi-k2.5">kimi-k2.5 · 多模态</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <button class="analyze-button" id="analyzeButton" type="button" disabled>
+              <span>发送给星禾识菇 Agent</span>
+            </button>
+            <p class="fine-print">可纯文字聊天；上传图片时会优先做香菇或菌棒状态观察。本工具不作为农业生产最终诊断依据。</p>
+          </div>
+
+          <div class="panel result-panel" aria-live="polite">
+            <div class="result-topline">
+              <p class="eyebrow">AI 回复</p>
+              <span class="status-pill" id="statusPill">等待输入</span>
+            </div>
+            <h2 id="resultTitle">上传图片或输入问题后查看回复</h2>
+            <div class="risk-meter" aria-label="风险等级">
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <dl class="result-grid">
+              <div>
+                <dt>置信度</dt>
+                <dd id="confidenceText">-</dd>
+              </div>
+              <div>
+                <dt>风险等级</dt>
+                <dd id="riskText">-</dd>
+              </div>
+            </dl>
+            <div class="result-block">
+              <h3>AI 观察到</h3>
+              <ul id="evidenceList">
+                <li>上传清晰照片，或输入一个科普问题，AI 会给出观察依据或回答要点。</li>
+              </ul>
+            </div>
+            <div class="result-block">
+              <h3>科普解释</h3>
+              <p id="scienceText">香菇生长状态常和湿度、通风、杂菌竞争、菌丝活力等因素有关。</p>
+            </div>
+            <div class="result-block">
+              <h3>延伸知识</h3>
+              <p id="extensionText">AI 会把观察结果连接到菌丝、环境和农业生产知识中。</p>
+            </div>
+            <div class="class-question">
+              <b>课堂讨论</b>
+              <p id="questionText">AI 可能会看错吗？我们该如何验证？</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="guide-section" id="guide" aria-labelledby="guide-title">
+          <div class="section-heading">
+            <p class="eyebrow">香菇病害小图鉴</p>
+            <h2 id="guide-title">先学会观察，再交给 AI 辅助判断</h2>
+          </div>
+          <div class="guide-grid">
+            <article>
+              <span class="chip healthy">健康</span>
+              <h3>健康香菇</h3>
+              <p>菇盖完整，颜色自然，菌丝多呈洁白状态。</p>
+            </article>
+            <article>
+              <span class="chip warning">疑似绿霉</span>
+              <h3>绿色斑块</h3>
+              <p>菌棒或表面出现异常绿色区域，需要隔离观察。</p>
+            </article>
+            <article>
+              <span class="chip caution">疑似褐斑</span>
+              <h3>菇盖斑点</h3>
+              <p>不规则褐色斑点可能与高湿、水膜或污染有关。</p>
+            </article>
+            <article>
+              <span class="chip neutral">无法判断</span>
+              <h3>照片模糊</h3>
+              <p>主体太远、光线过暗时，应重新拍摄近景。</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="classroom-section" id="classroom" aria-labelledby="classroom-title">
+          <div class="section-heading">
+            <p class="eyebrow">课堂互动</p>
+            <h2 id="classroom-title">让电脑学会看香菇，也让学生学会质疑答案</h2>
+          </div>
+          <div class="steps">
+            <article>
+              <span>01</span>
+              <h3>拍一拍</h3>
+              <p>学生拍摄香菇、菌棒或培养环境，记录时间和观察到的异常。</p>
+            </article>
+            <article>
+              <span>02</span>
+              <h3>看一看</h3>
+              <p>AI 从颜色、斑点、菌丝和形态中提取线索，给出疑似状态。</p>
+            </article>
+            <article>
+              <span>03</span>
+              <h3>想一想</h3>
+              <p>学生讨论 AI 判断依据是否充分，学习用更多证据验证结论。</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="team-section" id="team" aria-labelledby="team-title">
+          <div class="team-copy">
+            <p class="eyebrow">星禾暑期支教队</p>
+            <h2 id="team-title">以星为引，共赴禾田</h2>
+            <p>星禾是华中农业大学红杜鹃爱心社星禾志愿服务队，一支有温度、有使命、有传承的支教队伍。2026 年，团队将走进随县唐县镇第二小学，围绕本地香菇产业、乡村儿童数字素养与综合成长开展 16 天乡村夏令营。</p>
+            <p>项目以“支教课堂 + 双向调研”并行推进，把公益支教、香菇产业认知、AI 科普、自然绘本、科创实操和心理健康教育放在同一张课堂地图里，让孩子在熟悉的土地上看见科技，也看见自己的未来。</p>
+            <div class="team-stats" aria-label="星禾项目数字">
+              <span><b>16</b>天乡村夏令营</span>
+              <span><b>30+</b>门特色课程</span>
+              <span><b>7</b>大课程模块</span>
+            </div>
+          </div>
+          <div class="team-gallery" aria-label="星禾活动图片">
+            <figure class="feature-photo">
+              <img src="/assets/xinghe-classroom.jpg" alt="星禾支教课堂活动现场" loading="lazy" />
+              <figcaption>从课堂出发，让乡土经验连接 AI 科普</figcaption>
+            </figure>
+            <figure>
+              <img src="/assets/xinghe-school-gate.jpg" alt="星禾团队在学校门口合影" loading="lazy" />
+            </figure>
+            <figure>
+              <img src="/assets/xinghe-banner.jpg" alt="星禾团队举横幅合影" loading="lazy" />
+            </figure>
+            <figure>
+              <img src="/assets/xinghe-charity-sale.jpg" alt="星禾义卖活动现场" loading="lazy" />
+            </figure>
+            <figure>
+              <img src="/assets/xinghe-camp-poster.jpg" alt="星禾乡村夏令营宣传海报" loading="lazy" />
+            </figure>
+          </div>
+          <ul class="team-goals">
+            <li>认识香菇生长与常见异常状态</li>
+            <li>了解 AI 图像识别和信息辨别</li>
+            <li>用照片记录农业与乡土问题</li>
+            <li>培养科技助农与乡土科学兴趣</li>
+          </ul>
+        </section>
+
+        <section class="admin-section" id="admin" aria-labelledby="admin-title" hidden>
+          <div class="admin-heading">
+            <div>
+              <p class="eyebrow">管理员控制台</p>
+              <h2 id="admin-title">审核注册与设置权限</h2>
+              <p class="admin-feedback" id="adminFeedback" aria-live="polite">已通过的账号无需重复审核；已拒绝的申请可以删除记录。</p>
+            </div>
+            <button class="ghost-button" id="refreshUsersButton" type="button">刷新列表</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>用户</th>
+                  <th>状态</th>
+                  <th>权限</th>
+                  <th>额度积分</th>
+                  <th>注册时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody">
+                <tr>
+                  <td colspan="6">登录管理员账号后显示用户列表。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="/app.js?v=20260618-10" type="module"></script>
+  </body>
+</html>

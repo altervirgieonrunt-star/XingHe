@@ -1,0 +1,7 @@
+.env
+部署信息.txt
+data/
+node_modules/
+.DS_Store
+.playwright-cli/
+npm-debug.log*
