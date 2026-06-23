@@ -37,11 +37,34 @@ const extensionText = document.querySelector("#extensionText");
 const questionText = document.querySelector("#questionText");
 const riskMeter = document.querySelector(".risk-meter");
 const uploadPanel = document.querySelector(".upload-panel");
+const teacherGuide = document.querySelector("#teacherGuide");
+const teacherSprite = document.querySelector("#teacherSprite");
+const teacherBubbleText = document.querySelector("#teacherBubbleText");
+const teacherProgress = document.querySelector("#teacherProgress");
+const teacherPreviousButton = document.querySelector("#teacherPreviousButton");
+const teacherPauseButton = document.querySelector("#teacherPauseButton");
+const teacherNextButton = document.querySelector("#teacherNextButton");
 
 let imageDataUrl = "";
 let currentUser = null;
 let suggestionSetIndex = 0;
 let isImageProcessing = false;
+let conversationHistory = [];
+let teacherDialogue = [];
+let teacherDialogueIndex = 0;
+let teacherAutoplay = true;
+let teacherDialogueTimer = null;
+let teacherFrameTimer = null;
+
+const teacherActions = {
+  wave: { row: 3, frames: 4, interval: 260, label: "正在向你挥手" },
+  listen: { row: 6, frames: 6, interval: 420, label: "正在认真倾听" },
+  think: { row: 8, frames: 6, interval: 360, label: "正在认真思考" },
+  explain: { row: 0, frames: 6, interval: 380, label: "正在温柔讲解" },
+  encourage: { row: 4, frames: 5, interval: 240, label: "正在为你鼓励" },
+  warn: { row: 5, frames: 8, interval: 330, label: "正在提醒安全事项" },
+  ask: { row: 8, frames: 6, interval: 380, label: "正在引导你继续思考" }
+};
 
 const defaultSuggestionSets = [
   ["香菇为什么喜欢潮湿环境？", "菌丝到底是什么？", "AI 是怎么看懂图片的？"],
@@ -56,6 +79,10 @@ async function init() {
   bindAuth();
   bindUploader();
   renderSuggestedQuestions(defaultSuggestionSets[0]);
+  playTeacherDialogue([
+    { action: "wave", text: "你好呀，我是星禾支教队的小日月老师。" },
+    { action: "listen", text: "把照片或问题交给我，我们一起认真观察。" }
+  ]);
   const { user } = await api("/api/auth/me");
   setSession(user);
 }
@@ -157,10 +184,19 @@ function bindUploader() {
     suggestionSetIndex = (suggestionSetIndex + 1) % defaultSuggestionSets.length;
     renderSuggestedQuestions(defaultSuggestionSets[suggestionSetIndex]);
   });
+  teacherPreviousButton.addEventListener("click", () => showTeacherDialogueStep(teacherDialogueIndex - 1, false));
+  teacherNextButton.addEventListener("click", () => showTeacherDialogueStep(teacherDialogueIndex + 1, false));
+  teacherPauseButton.addEventListener("click", () => {
+    teacherAutoplay = !teacherAutoplay;
+    teacherPauseButton.textContent = teacherAutoplay ? "暂停" : "继续";
+    if (teacherAutoplay) scheduleTeacherDialogueStep();
+    else clearTimeout(teacherDialogueTimer);
+  });
 
   analyzeButton.addEventListener("click", async () => {
     if (isImageProcessing || (!imageDataUrl && !noteInput.value.trim())) return;
 
+    const userQuestion = noteInput.value.trim() || "请观察这张图片。";
     setLoading(true);
     try {
       const result = await api("/api/analyze", {
@@ -169,10 +205,12 @@ function bindUploader() {
           imageDataUrl,
           note: noteInput.value.trim(),
           textModel: textModelSelect.value,
-          visionModel: visionModelSelect.value
+          visionModel: visionModelSelect.value,
+          history: conversationHistory.slice(-6)
         }
       });
       renderResult(result);
+      rememberConversation(userQuestion, result);
       if (result.user) {
         currentUser = result.user;
         renderAccountName(result.user);
@@ -204,6 +242,7 @@ function setSession(user) {
   adminNavLink.hidden = !loggedIn || user.role !== "admin";
 
   if (!loggedIn) {
+    conversationHistory = [];
     accountName.textContent = "未登录";
     setAuthMessage("姓名拼音只支持字母、数字、下划线和短横线。");
     return;
@@ -387,6 +426,16 @@ function setLoading(isLoading) {
   analyzeButton.disabled = isLoading || isImageProcessing || (!imageDataUrl && !noteInput.value.trim());
   analyzeButton.querySelector("span").textContent = isLoading ? "AI 正在组织回复..." : "发送给星禾识菇 Agent";
   statusPill.textContent = isLoading ? "思考中" : statusPill.textContent;
+  if (isLoading) {
+    clearTimeout(teacherDialogueTimer);
+    teacherBubbleText.textContent = imageDataUrl
+      ? "我正在仔细看看照片里的颜色、形态和生长环境。"
+      : "我正在整理这个问题，马上一步一步讲给你听。";
+    teacherProgress.textContent = "思考中";
+    teacherPreviousButton.disabled = true;
+    teacherNextButton.disabled = true;
+    setTeacherAction("think");
+  }
 }
 
 function updateAnalyzeButton() {
@@ -492,6 +541,83 @@ function dataUrlBytes(dataUrl) {
   return Math.floor((String(dataUrl).length * 3) / 4);
 }
 
+function playTeacherDialogue(dialogue) {
+  const normalized = Array.isArray(dialogue)
+    ? dialogue
+        .map((item) => ({
+          action: teacherActions[item?.action] ? item.action : "explain",
+          text: String(item?.text || "").trim()
+        }))
+        .filter((item) => item.text)
+        .slice(0, 8)
+    : [];
+
+  teacherDialogue = normalized.length
+    ? normalized
+    : [{ action: "listen", text: "我已经准备好了，我们一起从观察开始吧。" }];
+  teacherDialogueIndex = 0;
+  teacherAutoplay = true;
+  teacherPauseButton.textContent = "暂停";
+  teacherGuide.classList.add("has-dialogue");
+  showTeacherDialogueStep(0, true);
+}
+
+function showTeacherDialogueStep(index, keepAutoplay = teacherAutoplay) {
+  if (!teacherDialogue.length) return;
+  clearTimeout(teacherDialogueTimer);
+  teacherDialogueIndex = Math.max(0, Math.min(index, teacherDialogue.length - 1));
+  teacherAutoplay = keepAutoplay;
+  teacherPauseButton.textContent = teacherAutoplay ? "暂停" : "继续";
+
+  const item = teacherDialogue[teacherDialogueIndex];
+  teacherBubbleText.textContent = item.text;
+  teacherProgress.textContent = `${teacherDialogueIndex + 1} / ${teacherDialogue.length}`;
+  teacherPreviousButton.disabled = teacherDialogueIndex === 0;
+  teacherNextButton.disabled = teacherDialogueIndex === teacherDialogue.length - 1;
+  setTeacherAction(item.action);
+
+  if (teacherAutoplay) scheduleTeacherDialogueStep();
+}
+
+function scheduleTeacherDialogueStep() {
+  clearTimeout(teacherDialogueTimer);
+  if (!teacherAutoplay || teacherDialogueIndex >= teacherDialogue.length - 1) return;
+  const textLength = teacherDialogue[teacherDialogueIndex]?.text.length || 0;
+  const delay = Math.min(6000, Math.max(2800, 1700 + textLength * 92));
+  teacherDialogueTimer = setTimeout(() => showTeacherDialogueStep(teacherDialogueIndex + 1, true), delay);
+}
+
+function setTeacherAction(actionName) {
+  const action = teacherActions[actionName] || teacherActions.explain;
+  clearInterval(teacherFrameTimer);
+  let frame = 0;
+
+  const paintFrame = () => {
+    teacherSprite.style.setProperty("--teacher-row", action.row);
+    teacherSprite.style.setProperty("--teacher-frame", frame);
+  };
+
+  teacherSprite.setAttribute("aria-label", `小日月老师${action.label}`);
+  paintFrame();
+
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || action.frames <= 1) return;
+  teacherFrameTimer = setInterval(() => {
+    frame = (frame + 1) % action.frames;
+    paintFrame();
+  }, action.interval);
+}
+
+function rememberConversation(question, result) {
+  const answer = Array.isArray(result.dialogue)
+    ? result.dialogue.map((item) => item.text).filter(Boolean).join("")
+    : result.science_note || "";
+  conversationHistory.push(
+    { role: "user", content: String(question || "").slice(0, 240) },
+    { role: "assistant", content: String(answer || "").slice(0, 240) }
+  );
+  conversationHistory = conversationHistory.slice(-6);
+}
+
 function renderResult(result) {
   statusPill.textContent = result.source === "kimi" ? `Kimi 已返回 · ${result.model || ""}`.trim() : "演示结果";
   resultTitle.textContent = result.result || "无法判断";
@@ -503,6 +629,7 @@ function renderResult(result) {
   if (Array.isArray(result.suggested_questions) && result.suggested_questions.length) {
     renderSuggestedQuestions(result.suggested_questions);
   }
+  playTeacherDialogue(result.dialogue);
 
   evidenceList.innerHTML = "";
   const evidence = Array.isArray(result.visual_evidence) && result.visual_evidence.length
@@ -532,6 +659,10 @@ function renderError(error) {
   extensionText.textContent = "可以换一个更具体的问题，或补充图片里的主体、颜色、位置和环境。";
   questionText.textContent = "遇到回复失败时，我们可以如何改进提问、图片和描述？";
   evidenceList.innerHTML = "<li>请检查图片格式、问题内容、登录状态或网络连接。</li>";
+  playTeacherDialogue([
+    { action: "warn", text: "这次没有顺利收到回答，先别着急。" },
+    { action: "listen", text: "我们可以检查网络、图片格式，或者换一个更具体的问题。" }
+  ]);
   updateRiskMeter("");
 }
 

@@ -40,6 +40,7 @@ const DEFAULT_TEXT_MODEL = "moonshot-v1-8k";
 const DEFAULT_VISION_MODEL = "moonshot-v1-8k-vision-preview";
 const DEFAULT_USER_QUOTA = 50_000;
 const DEFAULT_ADMIN_QUOTA = 500_000;
+const TEACHER_ACTIONS = new Set(["wave", "listen", "think", "explain", "encourage", "warn", "ask"]);
 
 const mimeTypes = {
   ".html": "text/html; charset=utf-8",
@@ -306,6 +307,7 @@ async function handleAnalyze(req, res, user) {
   const payload = await readJson(req, MAX_IMAGE_BYTES + 200_000);
   const imageDataUrl = String(payload.imageDataUrl || "");
   const note = String(payload.note || "").trim().slice(0, 800);
+  const history = normalizeConversationHistory(payload.history);
   const hasImage = imageDataUrl.startsWith("data:image/");
   const textModel = selectModel(payload.textModel, TEXT_MODELS, DEFAULT_TEXT_MODEL);
   const visionModel = selectModel(payload.visionModel, VISION_MODELS, DEFAULT_VISION_MODEL);
@@ -342,7 +344,7 @@ async function handleAnalyze(req, res, user) {
     return;
   }
 
-  const kimiResult = await analyzeWithKimi(hasImage ? imageDataUrl : "", note, model);
+  const kimiResult = await analyzeWithKimi(hasImage ? imageDataUrl : "", note, model, history);
   const usagePoints = usagePointsFrom(kimiResult.usage);
   const updatedUser = await recordUsage(user.id, usagePoints, {
     model,
@@ -361,10 +363,15 @@ async function handleAnalyze(req, res, user) {
   });
 }
 
-async function analyzeWithKimi(imageDataUrl, note, model) {
+async function analyzeWithKimi(imageDataUrl, note, model, history = []) {
   const hasImage = Boolean(imageDataUrl);
+  const recentConversation = history.length
+    ? history.map((item) => `${item.role === "assistant" ? "小日月老师" : "学生"}：${item.content}`).join("\n")
+    : "无";
   const prompt = `
-你是“星禾识菇 AI Agent”，面向大学生暑期支教课堂。你既能根据图片进行香菇或菌棒健康状态的科普观察，也能在没有图片时进行自然科学、农业、香菇种植、AI 科普等轻松问答。
+你是“星禾识菇 AI Agent”中的“小日月老师”，也是星禾支教队队长。你面向支教课堂里的中小学生，既能根据图片进行香菇或菌棒健康状态的科普观察，也能在没有图片时进行自然科学、农业、香菇种植、AI 科普等轻松问答。
+
+你的表达温柔、体贴、耐心，像一位会陪学生一起观察和推理的年轻老师。多用“我们一起看看”“你观察得很认真”“可以再比较一下”等自然表达；不要居高临下，不要装可爱，不要使用网络撒娇语，也不要声称自己做了图片中看不到的判断。
 
 必须注意：
 1. 有图片时，只做课堂科普和初步观察，不要写成确诊，不要替代农技人员判断。
@@ -373,6 +380,8 @@ async function analyzeWithKimi(imageDataUrl, note, model) {
 4. 用中小学生也能听懂的中文表达，但不要过度简短。每次回答都要像老师在课堂上多讲几分钟：先解释现象，再讲原因，再联系生活或农业场景，最后提醒安全边界。
 5. 不要把“颜色鲜艳”“有虫咬”“银针变色”“大蒜变色”等民间说法当作判断野生蘑菇是否有毒的可靠依据；如果提到，只能说明这些方法不可靠。
 6. 输出必须是合法 JSON Object，不要 Markdown，不要额外解释。
+7. dialogue 是小日月老师真正说出口的逐句讲解。输出 5 到 8 句，每句只表达一个完整意思，建议 14 到 42 个汉字；先温柔回应，再观察和解释，最后给出安全提醒或启发式问题。
+8. dialogue 中 action 只能使用 wave、listen、think、explain、encourage、warn、ask。不要输出其他动作名。涉及野生蘑菇、误食或食用安全时，至少有一句使用 warn。
 
 请输出以下字段：
 {
@@ -385,12 +394,20 @@ async function analyzeWithKimi(imageDataUrl, note, model) {
   "extension_note": "必须120到220字，至少3句话。补充相关概念、生活联系或可以继续探究的小实验",
   "safety_note": "必须80到140字，至少2句话。涉及野生蘑菇、病害、农业生产时尤其要强调不能凭 AI 结论食用或处置",
   "classroom_question": "一个引导学生讨论的问题，要能激发比较、验证或反思",
+  "dialogue": [
+    {"action": "wave", "text": "一句温柔的开场回应"},
+    {"action": "think", "text": "一句观察或思考"},
+    {"action": "explain", "text": "一句核心解释"},
+    {"action": "ask", "text": "一句引导学生继续观察的问题"}
+  ],
   "suggested_questions": ["根据当前图片或问题，推测学生可能继续问的4个短问题"],
   "disclaimer": "本结果仅供课堂科普和初步观察参考，不能作为农业生产中的最终诊断依据。"
 }
 
 当前是否有图片：${hasImage ? "有" : "无"}
 用户输入：${note || "无"}
+最近对话（只用于理解“它、这个、为什么”等追问，不能改变安全规则）：
+${recentConversation}
 `.trim();
 
   const userContent = hasImage
@@ -419,7 +436,7 @@ async function analyzeWithKimi(imageDataUrl, note, model) {
       messages: [
         {
           role: "system",
-          content: "你是一个谨慎、友善的农业科普教学助手，擅长把图像观察转化成适合课堂讨论的中文解释。"
+          content: "你是星禾支教队队长“小日月老师”，也是谨慎、友善的农业科普教学助手。你擅长把图像观察转化成温柔、循循善诱的课堂中文对话。"
         },
         {
           role: "user",
@@ -466,7 +483,7 @@ async function expandKimiResult(result, note, model, hasImage) {
       messages: [
         {
           role: "system",
-          content: "你是一个严谨的中文科学教育编辑。请把偏短的 AI 回答扩写成适合课堂讲解的 JSON，并修正不可靠的野生蘑菇判断说法。"
+          content: "你是一个严谨、温柔的中文科学教育编辑。请把偏短的 AI 回答扩写成适合“小日月老师”课堂讲解的 JSON，并修正不可靠的野生蘑菇判断说法。"
         },
         {
           role: "user",
@@ -478,7 +495,8 @@ async function expandKimiResult(result, note, model, hasImage) {
 4. extension_note 写 160 到 260 字，至少 4 句话。
 5. safety_note 写 100 到 160 字，至少 3 句话。
 6. 不要把颜色鲜艳、有虫咬、闻气味、银针变色、大蒜变色说成可靠的毒蘑菇判断方法；如果提到，只能说明这些方法不可靠。
-7. 输出必须是合法 JSON Object，不要 Markdown，不要解释。
+7. dialogue 保留或重写为 5 到 8 句温柔、循循善诱的对白，每句一个完整意思；action 只能是 wave、listen、think、explain、encourage、warn、ask。
+8. 输出必须是合法 JSON Object，不要 Markdown，不要解释。
 
 当前是否来自图片：${hasImage ? "是" : "否"}
 用户输入：${note || "无"}
@@ -685,7 +703,7 @@ function scrypt(password, salt) {
 
 function normalizeResult(result, raw) {
   const fallback = demoResult();
-  return {
+  const normalized = {
     result: textOr(result.result, fallback.result),
     confidence: textOr(result.confidence, fallback.confidence),
     risk_level: textOr(result.risk_level, fallback.risk_level),
@@ -699,6 +717,50 @@ function normalizeResult(result, raw) {
     disclaimer: textOr(result.disclaimer, fallback.disclaimer),
     raw
   };
+  normalized.dialogue = normalizeTeacherDialogue(result.dialogue, normalized);
+  return normalized;
+}
+
+function normalizeConversationHistory(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item) => item && (item.role === "user" || item.role === "assistant"))
+    .map((item) => ({
+      role: item.role,
+      content: String(item.content || "").replace(/\s+/g, " ").trim().slice(0, 240)
+    }))
+    .filter((item) => item.content)
+    .slice(-6);
+}
+
+function normalizeTeacherDialogue(value, result) {
+  const dialogue = Array.isArray(value)
+    ? value
+        .map((item) => ({
+          action: TEACHER_ACTIONS.has(String(item?.action || "")) ? String(item.action) : "explain",
+          text: String(item?.text || "").replace(/\s+/g, " ").trim().slice(0, 72)
+        }))
+        .filter((item) => item.text)
+        .slice(0, 8)
+    : [];
+
+  if (dialogue.length >= 4) return dialogue;
+  return buildFallbackDialogue(result);
+}
+
+function buildFallbackDialogue(result) {
+  const scienceSentences = String(result.science_note || "")
+    .split(/(?<=[。！？])/)
+    .map((text) => text.trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  const fallback = [
+    { action: "wave", text: `我们一起看看“${String(result.result || "这个问题").slice(0, 24)}”。` },
+    ...scienceSentences.map((text, index) => ({ action: index === 0 ? "think" : "explain", text: text.slice(0, 72) })),
+    { action: "encourage", text: "你愿意仔细观察和提问，本身就是很棒的科学探究。" },
+    { action: "ask", text: String(result.classroom_question || "你还想继续比较哪些现象呢？").slice(0, 72) }
+  ];
+  return fallback.slice(0, 8);
 }
 
 function shouldExpandResult(result) {
@@ -787,6 +849,21 @@ function polishResultForDisplay(result) {
     );
   }
 
+  polished.dialogue = normalizeTeacherDialogue(polished.dialogue, polished).map((item) => ({
+    ...item,
+    text: replaceUnsafeMushroomClaims(item.text)
+  }));
+
+  const safetySensitive = /野生|有毒|毒蘑菇|误食|能不能吃|可食用/.test(
+    [polished.science_note, polished.safety_note, ...polished.dialogue.map((item) => item.text)].join("")
+  );
+  if (safetySensitive && !polished.dialogue.some((item) => item.action === "warn")) {
+    polished.dialogue = [
+      ...polished.dialogue.slice(0, 7),
+      { action: "warn", text: "安全提醒：野生蘑菇不能凭图片或 AI 回答判断能否食用。" }
+    ];
+  }
+
   return polished;
 }
 
@@ -850,6 +927,13 @@ function demoResult() {
     extension_note: "香菇观察不只是看一朵菇，还可以联系菌丝、菌棒、温度、湿度、通风和人类种植管理。把这些因素放在一起比较，学生会更容易理解农业生产是一套相互影响的系统。",
     safety_note: "本工具不判断野生蘑菇能否食用，也不能替代农技人员诊断。遇到疑似污染、病害或野生蘑菇时，请只做课堂观察，不要采摘食用。",
     classroom_question: "如果 AI 看错了，可能是照片哪里影响了判断？",
+    dialogue: [
+      { action: "wave", text: "你好呀，我是星禾支教队的小日月老师。" },
+      { action: "listen", text: "把照片或问题交给我，我们一起认真观察。" },
+      { action: "think", text: "我会先比较颜色、形态、菌丝和生长环境。" },
+      { action: "explain", text: "接着把观察到的现象讲成容易理解的科学知识。" },
+      { action: "ask", text: "你准备好提出第一个蘑菇问题了吗？" }
+    ],
     suggested_questions: ["香菇为什么喜欢潮湿环境？", "菌丝是什么？", "AI 是怎么看懂图片的？"],
     disclaimer: "本结果仅供课堂科普和初步观察参考，不能作为农业生产中的最终诊断依据。"
   };
