@@ -166,6 +166,30 @@
               <p class="eyebrow">AI 回复</p>
               <span class="status-pill" id="statusPill">等待输入</span>
             </div>
+            <section class="teacher-guide" id="teacherGuide" aria-label="小日月老师逐句讲解">
+              <div class="teacher-character">
+                <div
+                  class="teacher-sprite"
+                  id="teacherSprite"
+                  role="img"
+                  aria-label="小日月老师正在等待提问"
+                ></div>
+                <strong>小日月老师</strong>
+                <span>星禾支教队队长</span>
+              </div>
+              <div class="teacher-bubble">
+                <div class="teacher-bubble-topline">
+                  <span>陪你一起识菇</span>
+                  <span id="teacherProgress">1 / 1</span>
+                </div>
+                <p id="teacherBubbleText" aria-live="polite">你好呀，把照片或问题交给我，我们一起认真观察。</p>
+                <div class="teacher-controls" aria-label="讲解播放控制">
+                  <button id="teacherPreviousButton" type="button" disabled>上一句</button>
+                  <button id="teacherPauseButton" type="button">暂停</button>
+                  <button id="teacherNextButton" type="button" disabled>下一句</button>
+                </div>
+              </div>
+            </section>
             <h2 id="resultTitle">上传图片或输入问题后查看回复</h2>
             <div class="risk-meter" aria-label="风险等级">
               <span></span>
